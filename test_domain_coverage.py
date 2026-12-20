@@ -220,6 +220,11 @@ d = clean_decision(
     [],
 )
 assert [x["domain"] for x in d["domains_to_block"]] == ["onedscolprd*.cloudapp.azure.com"]
+d = clean_decision(
+    {"domains_to_block": [], "domains_to_watch": [{"domain": "*.cloudapp.azure.com"}, {"domain": "sentry.io"}], "domains_to_unblock": []},
+    set(), set(), azure | {"sentry.io", "a.sentry.io"}, azure | {"sentry.io", "a.sentry.io"}, set(), [],
+)  # fmt: skip
+assert [x["domain"] for x in d["domains_to_watch"]] == ["sentry.io"], "watch drops an unsafe wildcard but skips the block-only checks"
 kept, removed = _drop_subdomain_rules(
     ["! 2026-01-01 10:00 | c", "||onedscolprdwus62.westus.cloudapp.azure.com^", "||good.cloudapp.azure.com^"], "onedscolprd*.cloudapp.azure.com"
 )

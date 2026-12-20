@@ -213,7 +213,7 @@ def _in_log(domain: str, present: set[str]) -> bool:
     return domain in present or any(_matches(p, domain) for p in present)
 
 
-def _block_veto(domain: str, reverted: set[str]) -> str | None:
+def _block_veto(domain: str, queried: set[str], custom_allowed: set[str], reverted: set[str]) -> str | None:
     """Why a block suggestion must never be offered, or None"""
     if is_covered(_wildcard_tail(domain), settings.protected_vendor_domains):
         return "protected vendor"
@@ -226,6 +226,28 @@ def _block_veto(domain: str, reverted: set[str]) -> str | None:
         if is_covered(domain, {root}) or is_covered(r, {domain}) or family_key(domain) == family_key(r):
             return f"user reverted {r}"
     return None
+
+
+def _wildcard_veto(domain: str, queried: set[str], custom_allowed: set[str], reverted: set[str]) -> str | None:
+    if "*" in domain and not is_valid_pattern(domain, queried, custom_allowed):
+        return "wildcard failed safety check"
+    return None
+
+
+def _shared_root_veto(domain: str, queried: set[str], custom_allowed: set[str], reverted: set[str]) -> str | None:
+    if "*" not in domain and _is_shared_root(domain):
+        return "it is a public suffix or shared hosting, blocking it would cut unrelated sites"
+    return None
+
+
+def _whole_domain_veto(domain: str, queried: set[str], custom_allowed: set[str], reverted: set[str]) -> str | None:
+    if "*" not in domain and _hosts_under(domain, queried) and not _parent_ok(domain, queried, custom_allowed | reverted):
+        return "it would block other hosts too and failed the whole-domain safety check"
+    return None
+
+
+# Checked in order; the first reason found drops the suggestion.
+VETOES = {"domains_to_block": (_block_veto, _wildcard_veto, _shared_root_veto, _whole_domain_veto), "domains_to_watch": (_wildcard_veto,)}
 
 
 def clean_decision(
@@ -243,17 +265,9 @@ def clean_decision(
         kept, absent = [], []
         for item in decision[key]:
             domain = item["domain"]
-            veto = _block_veto(domain, reverted) if key == "domains_to_block" else None
+            veto = next((reason for check in VETOES[key] if (reason := check(domain, queried, custom_allowed, reverted))), None)
             if veto:
                 logger.info(f"Dropped {domain} from {key}: {veto}")
-            elif "*" in domain and not is_valid_pattern(domain, queried, custom_allowed):
-                logger.info(f"Dropped wildcard {domain} from {key} (failed safety check)")
-            elif key == "domains_to_block" and "*" not in domain and _is_shared_root(domain):
-                logger.info(f"Dropped {domain} from {key}: it is a public suffix or shared hosting, blocking it would cut unrelated sites")
-            elif (
-                key == "domains_to_block" and "*" not in domain and _hosts_under(domain, queried) and not _parent_ok(domain, queried, custom_allowed | reverted)
-            ):
-                logger.info(f"Dropped {domain} from {key}: it would block other hosts too and failed the whole-domain safety check")
             elif not _in_log(domain, present):
                 absent.append(domain)
             else:
