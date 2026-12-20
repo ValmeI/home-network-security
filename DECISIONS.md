@@ -86,3 +86,8 @@ What was decided in this repo, why, and what was not done.
 
 ## Not done
 - Automatic blocking without a person. It was tried and removed.
+
+## The LLM reply is checked against a schema
+- **Chosen:** `LlmDecision` in `llm_analyzer.py` describes the JSON that `prompt.txt` asks for. A reply with a missing key, a missing confidence, a bare-string item or an unknown decision value stops the run with an error, and nothing is blocked.
+- **Not chosen:** Read the reply with `.get(key, [])` and turn bare strings into items. Why: a malformed reply then looked like "nothing to do" or lost its confidence without any error.
+- **Status:** active

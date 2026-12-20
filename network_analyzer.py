@@ -233,12 +233,8 @@ def clean_decision(
 ) -> dict:
     """Drop LLM suggestions that are already covered, absent from the log or unsafe; each drop is logged"""
     for key in ("domains_to_block", "domains_to_watch"):
-        raw = decision.get(key, [])
-        bare = sum(isinstance(item, str) for item in raw)
-        if bare:
-            logger.info(f"LLM returned {bare} {key} entries as bare strings, normalised to dicts")
-        before = [{"domain": item} if isinstance(item, str) else item for item in raw if isinstance(item, (str, dict))]
-        unique = list({item.get("domain"): item for item in reversed(before)}.values())[::-1]
+        before = decision[key]
+        unique = list({item["domain"]: item for item in reversed(before)}.values())[::-1]
         decision[key] = _filter_domains(unique, custom_blocked, custom_allowed)
         if len(unique) < len(before):
             logger.info(f"Dropped {len(before) - len(unique)} duplicate {key} entries")
@@ -266,8 +262,8 @@ def clean_decision(
             logger.info(f"Dropped {key} entries not in the fetched query log: {', '.join(absent)}")
         decision[key] = kept
     broken = {b["domain"] for b in possibly_broken}
-    unblock = decision.get("domains_to_unblock", [])
-    decision["domains_to_unblock"] = [item for item in unblock if isinstance(item, dict) and item.get("domain") in broken]
+    unblock = decision["domains_to_unblock"]
+    decision["domains_to_unblock"] = [item for item in unblock if item["domain"] in broken]
     if len(decision["domains_to_unblock"]) < len(unblock):
         logger.info(f"Dropped {len(unblock) - len(decision['domains_to_unblock'])} unblock suggestions not listed as possibly broken")
     for item in decision["domains_to_block"]:

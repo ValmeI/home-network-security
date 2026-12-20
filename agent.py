@@ -7,6 +7,7 @@ from typing import Tuple
 import requests
 from colorama import init as colorama_init
 from loguru import logger
+from pydantic import ValidationError
 
 from adguard_api import fetch_adguard_logs, get_custom_rules, unblock_domain_in_adguard
 from agent_state import load_agent_state, record_revert, reverted_domains, save_agent_state, skipped_domains, update_agent_state_with_decision
@@ -150,6 +151,9 @@ def main() -> None:
 
     except requests.RequestException as e:
         logger.error(f"Network error: {e}")
+        sys.exit(1)
+    except ValidationError as e:
+        logger.error(f"The LLM reply does not match the JSON format in {settings.prompt_file}, nothing was blocked: {e}")
         sys.exit(1)
     except KeyboardInterrupt:
         logger.info("\nInterrupted by user")

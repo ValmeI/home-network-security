@@ -50,6 +50,7 @@ decision = {
         {"domain": "ads.already.com", "confidence": 0.9},
     ],
     "domains_to_watch": [{"domain": "x.already.com", "confidence": 0.5}],
+    "domains_to_unblock": [],
     "explanation": {"eu.i.posthog.com": "PostHog ingest", "us.i.posthog.com": "PostHog ingest", "d1.cloudfront.net": "Tracking pixel host"},
 }
 present0 = {"eu.i.posthog.com", "us.i.posthog.com", "d1.cloudfront.net", "ads.already.com"}
@@ -78,7 +79,7 @@ def ts(minutes_ago: int) -> str:
     return (now - timedelta(minutes=minutes_ago)).isoformat(timespec="microseconds")[:-6] + "123" + now.isoformat()[-6:]
 
 
-rows = [{"question": {"name": d}, "client_info": {"name": "nas"}} for d, n in hits.items() for _ in range(n)]
+rows: list[dict[str, object]] = [{"question": {"name": d}, "client_info": {"name": "nas"}} for d, n in hits.items() for _ in range(n)]
 rows += [{"question": {"name": d}, "client": "192.168.50.77"} for d in ("local", "1.0.168.192.in-addr.arpa", "github.office.corp", "printer.lan", "rt-ax88u")]
 rows += [{"question": {"name": "ads.filtered.com"}, "reason": "FilteredBlackList"}]
 for i, row in enumerate(rows):
@@ -147,9 +148,15 @@ assert message.index("skipped.com 1") < message.index("telemetry.foo.com 2 [kw:t
 assert "skipped.com: recommended block 2x, user skipped 1x, user blocked 1x, last " in message and "conf" not in message
 assert "sub.already.com" not in message and f"x.{trusted}" not in message
 assert (
-    clean_decision({"domains_to_block": [{"domain": f"x.{trusted}"}], "domains_to_watch": []}, set(), set(), {f"x.{trusted}"}, {f"x.{trusted}"}, set(), [])[
-        "domains_to_block"
-    ]
+    clean_decision(
+        {"domains_to_block": [{"domain": f"x.{trusted}"}], "domains_to_watch": [], "domains_to_unblock": []},
+        set(),
+        set(),
+        {f"x.{trusted}"},
+        {f"x.{trusted}"},
+        set(),
+        [],
+    )["domains_to_block"]
     == []
 )
 
@@ -163,6 +170,7 @@ d = clean_decision(
             {"domain": "onedscolprdcus07.centralus.cloudapp.azure.com", "confidence": 0.9},
         ],
         "domains_to_watch": [{"domain": "js.klevu.com", "confidence": 0.5}, {"domain": "plain.com", "confidence": 0.5}],
+        "domains_to_unblock": [],
     },
     set(),
     set(),
@@ -203,7 +211,7 @@ assert not is_valid_pattern("onedscolprd*.com", azure, set())
 assert not is_valid_pattern("onedscolprd*.cloudapp.azure.com", azure, {"onedscolprdwus62.westus.cloudapp.azure.com"})
 assert not is_valid_pattern("nothere*.cloudapp.azure.com", azure, set())
 d = clean_decision(
-    {"domains_to_block": [{"domain": "onedscolprd*.cloudapp.azure.com"}, {"domain": "*.cloudapp.azure.com"}], "domains_to_watch": []},
+    {"domains_to_block": [{"domain": "onedscolprd*.cloudapp.azure.com"}, {"domain": "*.cloudapp.azure.com"}], "domains_to_watch": [], "domains_to_unblock": []},
     set(),
     set(),
     azure,
@@ -232,12 +240,12 @@ veto_present = {
     "telemetry.cell-0.us-east-1.prod.tangerinebox.console.aws.a2z.com",
 }  # fmt: skip
 d = clean_decision(
-    {"domains_to_block": [{"domain": x} for x in sorted(veto_present)] + [{"domain": "reverted-parent.com"}], "domains_to_watch": []},
+    {"domains_to_block": [{"domain": x} for x in sorted(veto_present)] + [{"domain": "reverted-parent.com"}], "domains_to_watch": [], "domains_to_unblock": []},
     set(), set(), veto_present, veto_present, {"cell-0.eu-west-1.prod.telemetry.console.api.aws", "x.reverted-parent.com", "telemetry.cell-0.eu-west-1.prod.tangerinebox.console.aws.a2z.com"}, [],
 )  # fmt: skip
 assert [x["domain"] for x in d["domains_to_block"]] == ["tracker.realtracker.com"], d["domains_to_block"]
 d = clean_decision(
-    {"domains_to_block": [{"domain": "a.posthog.com", "parent_domain": "posthog.com"}], "domains_to_watch": []},
+    {"domains_to_block": [{"domain": "a.posthog.com", "parent_domain": "posthog.com"}], "domains_to_watch": [], "domains_to_unblock": []},
     set(), set(), {"a.posthog.com"}, {"a.posthog.com"}, {"b.posthog.com"}, [],
 )  # fmt: skip
 assert d["domains_to_block"] == [{"domain": "a.posthog.com"}]
@@ -308,13 +316,17 @@ from openai import BadRequestError  # noqa: E402
 limit = len(fam_msg) - 5
 sent = []
 
+VALID_REPLY = (
+    '{"decision": "ALLOW", "reason": "r", "domains_to_block": [], "domains_to_watch": [], "domains_to_allow": [], "domains_to_unblock": [], "explanation": {}}'
+)
+
 
 def fake_create(model, messages, response_format):
     sent.append(len(messages[1]["content"]))
     if len(messages[0]["content"]) + len(messages[1]["content"]) > limit:
         raise BadRequestError("too long", response=httpx.Response(400, request=httpx.Request("POST", "http://x")), body={"code": "context_length_exceeded"})
     usage = mock.Mock(prompt_tokens=1, completion_tokens=1, total_tokens=2)
-    return mock.Mock(usage=usage, model="m", choices=[mock.Mock(message=mock.Mock(content='{"decision": "ALLOW"}'))])
+    return mock.Mock(usage=usage, model="m", choices=[mock.Mock(message=mock.Mock(content=VALID_REPLY))])
 
 
 with mock.patch.object(llm_analyzer.client.chat.completions, "create", fake_create), mock.patch("builtins.open", mock.mock_open(read_data="")):
@@ -328,6 +340,45 @@ def other_error(model, messages, response_format):
 
 with mock.patch.object(llm_analyzer.client.chat.completions, "create", other_error), mock.patch("builtins.open", mock.mock_open(read_data="")):
     raises(BadRequestError, lambda: llm_analyzer.analyze_with_llm(fam_summary, G_STATE, set(), set()))
+
+# a malformed LLM reply raises, so agent.py reports it and blocks nothing
+import json  # noqa: E402
+
+from pydantic import ValidationError  # noqa: E402
+
+
+def reply_with(**changes) -> str:
+    return json.dumps(json.loads(VALID_REPLY) | changes)
+
+
+parsed = llm_analyzer.LlmDecision.model_validate_json(
+    reply_with(domains_to_block=[{"domain": "a.posthog.com", "confidence": 0.9, "parent_domain": "posthog.com", "parent_reason": "vendor"}])
+)
+assert parsed.domains_to_block[0].parent_domain == "posthog.com"
+assert (
+    "parent_domain"
+    not in llm_analyzer.LlmDecision.model_validate_json(reply_with(domains_to_block=[{"domain": "a.com", "confidence": 0.9}])).model_dump(exclude_none=True)[
+        "domains_to_block"
+    ][0]
+)
+for bad in (
+    reply_with(domains_to_block=["bare.com"]),
+    reply_with(domains_to_block=[{"domain": "a.com"}]),
+    reply_with(domains_to_unblock=[{"domain": "a.com", "confidence": 0.5}]),
+    reply_with(decision="MAYBE"),
+    json.dumps({k: v for k, v in json.loads(VALID_REPLY).items() if k != "domains_to_watch"}),
+    "not json",
+):
+    raises(ValidationError, lambda bad=bad: llm_analyzer.LlmDecision.model_validate_json(bad))
+
+
+def malformed_create(model, messages, response_format):
+    usage = mock.Mock(prompt_tokens=1, completion_tokens=1, total_tokens=2)
+    return mock.Mock(usage=usage, model="m", choices=[mock.Mock(message=mock.Mock(content=reply_with(domains_to_block=["bare.com"])))])
+
+
+with mock.patch.object(llm_analyzer.client.chat.completions, "create", malformed_create), mock.patch("builtins.open", mock.mock_open(read_data="")):
+    raises(ValidationError, lambda: llm_analyzer.analyze_with_llm(fam_summary, G_STATE, set(), set()))
 
 blocked_rows = [
     {"question": {"name": "lg-tv-2019.prod.partner.netflix.net"}, "client": "192.168.50.216", "reason": "FilteredBlackList",
@@ -405,10 +456,18 @@ assert "each with at most 183 queries" in build_user_message(fam_summary, G_STAT
 
 parent_present = {"x.amazonaws.com", "a.cloudapp.azure.com", "foo.com", "eu.i.posthog.com", "us.i.posthog.com", "login.shop.com", "ads.shop.com"}
 parent_items = ["amazonaws.com", "cloudapp.azure.com", "com", "posthog.com", "shop.com", "ads.shop.com", "eu.i.posthog.com", "eu.i.posthog.com"]
-d = clean_decision({"domains_to_block": [{"domain": x} for x in parent_items], "domains_to_watch": []}, set(), set(), parent_present, parent_present, set(), [])
+d = clean_decision(
+    {"domains_to_block": [{"domain": x} for x in parent_items], "domains_to_watch": [], "domains_to_unblock": []},
+    set(),
+    set(),
+    parent_present,
+    parent_present,
+    set(),
+    [],
+)
 assert [x["domain"] for x in d["domains_to_block"]] == ["posthog.com", "ads.shop.com", "eu.i.posthog.com"], d["domains_to_block"]
 d = clean_decision(
-    {"domains_to_block": [{"domain": "ads.shop.com", "parent_domain": "shop.com"}], "domains_to_watch": []},
+    {"domains_to_block": [{"domain": "ads.shop.com", "parent_domain": "shop.com"}], "domains_to_watch": [], "domains_to_unblock": []},
     set(), set(), parent_present, parent_present, set(), [],
 )  # fmt: skip
 assert d["domains_to_block"] == [{"domain": "ads.shop.com"}], "a parent covering login. hosts must not be offered"
@@ -439,7 +498,9 @@ with (
 safe_search = aggregate([{"question": {"name": "www.google.com"}, "client": "c", "reason": "FilteredSafeSearch"}])
 assert safe_search["blocked"] == 0 and safe_search["counts"]["www.google.com"] == 1 and not safe_search["blocked_clients"]
 
-d = clean_decision({"domains_to_block": [{"domain": "github.io"}], "domains_to_watch": []}, set(), set(), {"github.io"}, {"github.io"}, set(), [])
+d = clean_decision(
+    {"domains_to_block": [{"domain": "github.io"}], "domains_to_watch": [], "domains_to_unblock": []}, set(), set(), {"github.io"}, {"github.io"}, set(), []
+)
 assert d["domains_to_block"] == [], "a shared-hosting root is never blockable, even with no subdomains in the log"
 
 # the router forces this command for the agent's key; changing COMMAND needs the router's Authorized Keys line updated too

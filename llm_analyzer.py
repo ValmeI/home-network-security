@@ -1,4 +1,3 @@
-import json
 import os
 import sys
 import threading
@@ -6,15 +5,48 @@ import time
 from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import datetime
+from typing import Literal
 
 from loguru import logger
 from openai import BadRequestError, OpenAI
+from pydantic import BaseModel
 
 from agent_state import reverted_domains
 from network_analyzer import family_key, is_covered, is_trusted_domain
 from settings import settings
 
 client = OpenAI(api_key=settings.openai_api_key)
+
+
+class BlockSuggestion(BaseModel):
+    domain: str
+    confidence: float
+    # Optional in the prompt: set only for a whole-domain block.
+    parent_domain: str | None = None
+    parent_reason: str | None = None
+
+
+class WatchSuggestion(BaseModel):
+    domain: str
+    confidence: float
+
+
+class UnblockSuggestion(BaseModel):
+    domain: str
+    confidence: float
+    reason: str
+
+
+class LlmDecision(BaseModel):
+    """The JSON reply that prompt.txt asks for. Any other shape raises ValidationError."""
+
+    decision: Literal["ALLOW", "WATCH", "ALERT"]
+    reason: str
+    domains_to_block: list[BlockSuggestion]
+    domains_to_watch: list[WatchSuggestion]
+    domains_to_allow: list[str]
+    domains_to_unblock: list[UnblockSuggestion]
+    explanation: dict[str, str]
 
 
 @contextmanager
@@ -189,11 +221,13 @@ def analyze_with_llm(summary: dict, state: dict, custom_blocked: set[str], custo
             )
 
     usage = resp.usage
+    if usage is None:
+        raise ValueError("LLM response has no token usage")
     logger.info(f"LLM response: model={resp.model}, tokens in={usage.prompt_tokens} out={usage.completion_tokens} total={usage.total_tokens}")
 
     if not resp.choices[0].message.content:
         raise ValueError("Empty response from LLM")
 
-    decision = json.loads(resp.choices[0].message.content)
+    decision = LlmDecision.model_validate_json(resp.choices[0].message.content).model_dump(exclude_none=True)
     decision["ts"] = datetime.now().isoformat()
     return decision
