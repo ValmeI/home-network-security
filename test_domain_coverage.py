@@ -503,6 +503,19 @@ d = clean_decision(
 )
 assert d["domains_to_block"] == [], "a shared-hosting root is never blockable, even with no subdomains in the log"
 
+# LLM text cannot send escape sequences to the terminal
+import contextlib  # noqa: E402
+import io  # noqa: E402
+
+evil = "tracker\x1b[2J\x1b]0;owned\x07\nnext line"
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    shown = display_recommendations(
+        {"domains_to_block": [{"domain": "t.evil.com", "confidence": 0.9}], "domains_to_watch": [], "explanation": {"t.evil.com": evil}, "reason": evil}, {}
+    )
+assert "\x1b[2J" not in out.getvalue() and "\x07" not in out.getvalue() and "owned" in out.getvalue()
+assert shown[1]["reason"] == "tracker [2J ]0;owned  next line"
+
 # the router forces this command for the agent's key; changing COMMAND needs the router's Authorized Keys line updated too
 assert f'command="{router.COMMAND}"' in Path("README.md").read_text(), "router.COMMAND changed: update README and the router's Authorized Keys line"
 

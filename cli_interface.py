@@ -6,6 +6,11 @@ from network_analyzer import is_trusted_domain
 from settings import settings
 
 
+def _printable(text: str) -> str:
+    """LLM text with control and escape characters replaced by spaces, so it cannot move the cursor or recolour the terminal"""
+    return "".join(ch if ch.isprintable() else " " for ch in text)
+
+
 def _confidence_color(confidence: float) -> str:
     return Fore.GREEN if confidence >= settings.confidence_high else Fore.YELLOW if confidence >= settings.confidence_medium else Fore.RED
 
@@ -22,7 +27,7 @@ def display_recommendations(decision: dict, domain_clients: dict) -> dict:
     """Display recommendations and return indexed domains"""
     domains_to_block = decision["domains_to_block"]
     domains_to_watch = decision["domains_to_watch"]
-    domains_to_allow = [d for d in decision.get("domains_to_allow", []) if isinstance(d, str) and not is_trusted_domain(d.lower())]
+    domains_to_allow = [_printable(d) for d in decision.get("domains_to_allow", []) if isinstance(d, str) and not is_trusted_domain(d.lower())]
     explanation = decision.get("explanation", {})
 
     if isinstance(explanation, str):
@@ -38,7 +43,7 @@ def display_recommendations(decision: dict, domain_clients: dict) -> dict:
     if domains_to_allow:
         print(f"{Style.BRIGHT}{Fore.GREEN}SAFE TO ALLOW:{Style.RESET_ALL}")
         for domain in domains_to_allow:
-            reason = explanation.get(domain, "No reason provided")
+            reason = _printable(explanation.get(domain, "No reason provided"))
             clients_info = _format_clients(domain_clients.get(domain, {}))
             print(f"  {Fore.GREEN}{domain}{Style.RESET_ALL} {Style.DIM}{clients_info}{Style.RESET_ALL}")
             print(f"    {Style.DIM}{reason}{Style.RESET_ALL}")
@@ -56,12 +61,17 @@ def display_recommendations(decision: dict, domain_clients: dict) -> dict:
         print(f"{Style.BRIGHT}{Fore.RED}BLOCK WHOLE DOMAIN:{Style.RESET_ALL}")
         for parent, items in parents.items():
             subdomains = [
-                {"domain": i["domain"], "action": "block", "confidence": i.get("confidence", 0.0), "reason": explanation.get(i["domain"], "No reason provided")}
+                {
+                    "domain": i["domain"],
+                    "action": "block",
+                    "confidence": i.get("confidence", 0.0),
+                    "reason": _printable(explanation.get(i["domain"], "No reason provided")),
+                }
                 for i in items
             ]
             confidence = max(sub["confidence"] for sub in subdomains)
             confidence_color = _confidence_color(confidence)
-            reason = items[0].get("parent_reason") or subdomains[0]["reason"]
+            reason = _printable(items[0].get("parent_reason") or subdomains[0]["reason"])
             print(f"  [{index}] {Fore.RED}{parent}{Style.RESET_ALL}  - confidence score: {confidence_color}[{confidence:.2f}]{Style.RESET_ALL}")
             print(f"      {Style.DIM}{reason}{Style.RESET_ALL}")
             print(f"      {Style.DIM}covers: {', '.join(sub['domain'] for sub in subdomains)} (enter {index}s to block only these){Style.RESET_ALL}")
@@ -77,7 +87,7 @@ def display_recommendations(decision: dict, domain_clients: dict) -> dict:
             confidence_color = _confidence_color(confidence)
             confidence_badge = f" - confidence score: {confidence_color}[{confidence:.2f}]{Style.RESET_ALL}"
 
-            reason = explanation.get(domain, "No reason provided")
+            reason = _printable(explanation.get(domain, "No reason provided"))
             clients_info = _format_clients(domain_clients.get(domain, {}))
             print(f"  [{index}] {Fore.RED}{domain}{Style.RESET_ALL} {confidence_badge} {Style.DIM}{clients_info}{Style.RESET_ALL}")
             print(f"      {Style.DIM}{reason}{Style.RESET_ALL}")
@@ -94,7 +104,7 @@ def display_recommendations(decision: dict, domain_clients: dict) -> dict:
             confidence_color = Fore.YELLOW if confidence >= settings.confidence_medium else Fore.RED
             confidence_badge = f"{confidence_color}[{confidence:.2f}]{Style.RESET_ALL}"
 
-            reason = explanation.get(domain, "No reason provided")
+            reason = _printable(explanation.get(domain, "No reason provided"))
             clients_info = _format_clients(domain_clients.get(domain, {}))
             print(f"  [{index}] {Fore.YELLOW}{domain}{Style.RESET_ALL} {confidence_badge} {Style.DIM}{clients_info}{Style.RESET_ALL}")
             print(f"      {Style.DIM}{reason}{Style.RESET_ALL}")
@@ -103,7 +113,7 @@ def display_recommendations(decision: dict, domain_clients: dict) -> dict:
         print()
 
     status = decision.get("decision", "N/A")
-    reason = decision.get("reason", "N/A")
+    reason = _printable(decision.get("reason", "N/A"))
     status_colors = {"ALLOW": Fore.GREEN, "WATCH": Fore.YELLOW, "ALERT": Fore.RED}
     color = status_colors.get(status, Fore.WHITE)
 
@@ -214,7 +224,7 @@ def review_unblocks(decision: dict, possibly_broken: list[dict]) -> list[dict]:
         info = by_domain[item["domain"]]
         clients = _format_clients(info["clients"])
         print(f"  [{i}] {Fore.GREEN}{item['domain']}{Style.RESET_ALL}  - confidence score: [{item.get('confidence', 0):.2f}]  {clients}")
-        print(f"      {Style.DIM}{item.get('reason', '')}{Style.RESET_ALL}")
+        print(f"      {Style.DIM}{_printable(item.get('reason', ''))}{Style.RESET_ALL}")
         print(f"      {Style.DIM}blocked {info['blocked']}x by {info['rule'][0]}{Style.RESET_ALL}")
     print(f"{'=' * 100}")
     while True:
