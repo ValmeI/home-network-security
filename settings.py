@@ -9,7 +9,7 @@ BASE_DIR = Path(__file__).parent
 CONFIG_FILE = BASE_DIR / "config.yaml"
 PRIVATE_FILE = BASE_DIR / "private.yaml"  # credentials and personal domains, not in git
 # relative paths in config.yaml are relative to the repo, so the agent works from any directory (e.g. cron)
-PATH_FIELDS = ("prompt_file", "agent_state_file", "querylog_cache_file", "log_file", "rules_backup_dir")
+PATH_FIELDS = ("prompt_file", "agent_state_file", "querylog_cache_file", "log_file", "rules_backup_dir", "check_state_file")
 
 
 class Settings(BaseSettings):
@@ -57,6 +57,20 @@ class Settings(BaseSettings):
     log_file: str
     log_rotation: str
     log_retention: int
+    check_state_file: str
+    check_window_days: int
+    proxyware_domains: list[str]
+    router_lan_interface: str
+    router_wan_interface: str
+    wan_upload_ratio_max: float
+    wan_upload_hour_max_gb: float
+    ssh_failed_max: int
+    dns_bypass_ok_macs: list[str]
+    smtp_host: str
+    smtp_port: int
+    smtp_user: str
+    smtp_password: str
+    mail_to: str
 
 
 def _read_yaml(path: Path) -> dict[str, Any]:

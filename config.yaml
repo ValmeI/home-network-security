@@ -169,3 +169,63 @@ keep_blocked_domains:
 # router_ssh_jump differs per machine, so it is in private.yaml
 router_ssh_host: router-agent
 router_timeout: 10
+
+# check.py: weekly safety report and hourly alerts; it only reports, never blocks
+# State between runs, relative to the repo
+check_state_file: check_state.json
+# Days the weekly report covers
+check_window_days: 7
+# Residential proxy (bandwidth sharing) apps; any DNS query to these, or their subdomains, is an alert
+proxyware_domains:
+  - honeygain.com
+  - earnapp.com
+  - brightdata.com
+  - bright-sdk.com
+  - brdtnet.com
+  - luminati.io
+  - lum-superproxy.io
+  - peer2profit.com
+  - peer2profit.app
+  - iproyal.com
+  - pawns.app
+  - packetstream.io
+  - repocket.co
+  - repocket.com
+  - traffmonetizer.com
+  - proxyrack.com
+  - proxylite.com
+  - mysterium.network
+  - mystnodes.com
+  - getgrass.io
+  - grass.io
+  - infatica.io
+  - oxylabs.io
+  - netnut.io
+  - soax.com
+  - smartproxy.com
+  - decodo.com
+  - packetshare.io
+  - earn.fm
+  - bytelixir.com
+  - hola.org
+  - holavpn.net
+  - joinmassive.com
+  - spide.network
+  - nodepay.ai
+  - proxyempire.io
+  - geonode.com
+  - asocks.com
+  - rayobyte.com
+# Router interfaces: LAN bridge (for the ARP table) and WAN (for byte counters)
+router_lan_interface: br0
+router_wan_interface: eth0
+# Weekly report flags upload above this share of download, or above this many GiB in one hour
+wan_upload_ratio_max: 0.5
+wan_upload_hour_max_gb: 5
+# Weekly report flags more failed SSH logins to the homelab than this
+ssh_failed_max: 20
+# Devices allowed to skip AdGuard DNS (MAC addresses, upper case); personal ones go in private.yaml
+dns_bypass_ok_macs: []
+# Mail server for the weekly report; login and recipient are in private.yaml
+smtp_host: smtp.gmail.com
+smtp_port: 587

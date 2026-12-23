@@ -5,6 +5,10 @@ adguard_password: ""
 openai_api_key: your_openai_api_key_here
 # Host to reach the router through (the homelab, which has the router-agent key); "" on the homelab itself
 router_ssh_jump: ""
+# Weekly report mail (check.py): Gmail address, Gmail app password, recipient
+smtp_user: ""
+smtp_password: ""
+mail_to: ""
 
 # Optional: personal entries for any list in config.yaml, for example
 trusted_domains:

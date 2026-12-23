@@ -1,5 +1,20 @@
 # Home Network Security
 
+Two tools for the home network:
+- `check.py`: safety checks that only report, never block. Runs on the homelab from cron (installed by `homelab/deploy.sh -s network-check`).
+- `agent.py`: an LLM agent that suggests domains to block (below).
+
+## check.py
+
+| Mode | When | What |
+|---|---|---|
+| `uv run check.py hourly` | every hour at :10 | Router settings that change exposure or DNS (UPnP, port forwarding, DMZ, admin from WAN, SSH keys, DNS servers, VPN servers, WPS) and DNS queries to residential proxy apps (`proxyware_domains`). A problem writes `NETWORK CHECK ALERT` to `/var/log/network-check.log`, and monit mails it. |
+| `uv run check.py weekly` | Sunday 19:30 | Mails a summary: the hourly alerts of the week, LAN devices that sent no DNS to AdGuard, WAN upload compared to download, new listening ports and failed SSH logins on the homelab, new Tailscale devices, router firmware update. |
+
+Router values never leave the router: only an md5 of each watched setting is read. State between runs is in `check_state.json`. Both runs show on the homelab dashboard.
+
+## LLM agent
+
 Reads AdGuard Home DNS query logs and asks an OpenAI model which domains to block, watch or unblock. You approve every change in the terminal.
 
 ## How it works
@@ -39,7 +54,7 @@ Host router-agent
 In the router UI (Administration → System → Service → Authorized Keys) add a new line below your existing key. The command must match `COMMAND` in `router.py`:
 
 ```
-command="cat /var/lib/misc/dnsmasq.leases; echo @@; nvram get custom_clientlist; echo @@; cat /proc/net/arp",no-pty,no-port-forwarding,no-agent-forwarding,no-X11-forwarding ssh-ed25519 AAAA... home-network-agent-readonly
+command="cat /var/lib/misc/dnsmasq.leases; echo @@; nvram get custom_clientlist; echo @@; cat /proc/net/arp; echo @@; for k in upnp_enable vts_enable_x vts_rulelist dmz_ip misc_http_x sshd_enable sshd_authkeys telnetd_enable fw_enable_x dhcp_dns1_x dhcp_dns2_x wan0_dnsenable_x wan0_dns1_x wan0_dns2_x ddns_enable_x wgs_enable pptpd_enable wps_enable; do echo $k=$(nvram get $k | md5sum | cut -c1-32); done; echo @@; for k in firmver buildno extendno webs_state_flag webs_state_info; do echo $k=$(nvram get $k); done; echo @@; cat /proc/net/dev",no-pty,no-port-forwarding,no-agent-forwarding,no-X11-forwarding ssh-ed25519 AAAA... home-network-agent-readonly
 ```
 
 Check that any other command still only returns the client list: `ssh router-agent 'echo hacked'`.

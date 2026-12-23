@@ -84,7 +84,29 @@ What was decided in this repo, why, and what was not done.
 - **Chosen:** OpenAI models through the chat completions API with a JSON object reply. The first version used Anthropic Claude.
 - **Status:** active
 
+## check.py only reports
+- **Chosen:** The safety checks mail and log what they find. They never block a domain or change the router.
+- **Not chosen:** Add the proxyware domains as AdGuard block rules. Why: the user wants no automatic blocking on the network.
+- **Status:** active
+
+## Router settings are compared by hash
+- **Chosen:** The router command prints an md5 of each watched setting. A changed hash is an alert, and the new value becomes the baseline.
+- **Why:** SSH keys, port forwarding rules and DNS servers never reach the homelab logs or mail.
+- **Cost:** The alert names the setting, not the new value; look in the router UI.
+- **Status:** active
+
+## One read-only router command for the agent and the checks
+- **Chosen:** `router.COMMAND` reads leases, nicknames, ARP, setting hashes, firmware state and interface counters in one call. The agent uses the first three parts.
+- **Not chosen:** A second router key with its own forced command. Why: one more key to manage, for the same read-only access.
+- **Status:** active
+
+## Weekly mail from the script, alerts through monit
+- **Chosen:** Hourly problems are one log line that monit matches and mails. The weekly summary is sent by `check.py` with smtplib, because monit only mails single matched lines.
+- **Status:** active
+
 ## Not done
+- Check the public IP in Shodan InternetDB. Why: the public IP changes every night, so its data often belongs to the IP's previous user. Port forwarding, UPnP and WAN admin are watched on the router instead.
+- AdGuard Safe Browsing alerts for malware domains. Why: Safe Browsing is off, and the blocklists already block known malware domains.
 - Automatic blocking without a person. It was tried and removed.
 
 ## The LLM reply is checked against a schema

@@ -18,5 +18,7 @@ agent_state.json
 # Agent run logs
 logs/
 querylog_cache.json
+check_state.json
+check_state.tmp
 querylog_cache.tmp
 rules_backups/
