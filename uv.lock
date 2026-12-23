@@ -86,7 +86,7 @@ wheels = [
 ]
 
 [[package]]
-name = "home-network-agent"
+name = "home-network-security"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

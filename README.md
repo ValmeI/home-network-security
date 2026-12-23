@@ -1,4 +1,4 @@
-# Home Network Agent
+# Home Network Security
 
 Reads AdGuard Home DNS query logs and asks an OpenAI model which domains to block, watch or unblock. You approve every change in the terminal.
 

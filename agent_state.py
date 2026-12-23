@@ -15,7 +15,7 @@ def load_agent_state() -> dict:
     except FileNotFoundError:
         logger.info("No agent state found, initializing default state")
         default_state = {
-            "agent_meta": {"name": "home-network-agent", "version": "0.1", "started_at": datetime.now().isoformat()},
+            "agent_meta": {"name": "home-network-security", "version": "0.1", "started_at": datetime.now().isoformat()},
             "goal": {"primary": "Reduce unwanted tracking while minimizing service breakage"},
             "memory": {"history": [], "stats": {"total_decisions": 0, "reverts": 0}, "domain_stats": {}, "reflections": []},
             "last_decision": {},
