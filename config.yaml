@@ -6,7 +6,7 @@ adguard_query_limit: 100000
 adguard_timeout: 120
 
 # Agent Settings
-model: gpt-5.6-luna
+model: gpt-6-luna
 history_limit: 5
 prompt_file: prompt.txt
 agent_state_file: agent_state.json
