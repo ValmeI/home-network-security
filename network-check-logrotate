@@ -1,0 +1,9 @@
+/var/log/network-check.log /var/log/network-check-weekly.log {
+    weekly
+    rotate 8
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0644 valme valme
+}
